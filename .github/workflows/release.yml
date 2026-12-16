@@ -1,0 +1,25 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RLS_RELEASES_URL: https://github.com/${{ github.repository }}/releases
+      RLS_API_URL: https://api.github.com/repos/${{ github.repository }}/releases/latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set version
+        shell: bash
+        run: sed -i "0,/^version = .*/s//version = \"5.5.${{ github.run_number }}\"/" Cargo.toml
+      - name: Build
+        run: cargo build --release --bin RL_Swapper
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v5.5.${{ github.run_number }}" target/release/RL_Swapper.exe --title "RL Swapper 5.5.${{ github.run_number }}" --generate-notes --latest
