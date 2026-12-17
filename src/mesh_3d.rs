@@ -1077,6 +1077,11 @@ pub fn render_car_mesh_3d_preview(
         [l[0] / ln, l[1] / ln, l[2] / ln]
     };
 
+    // Horizontal bands render in parallel so animations stay smooth.
+    use rayon::prelude::*;
+    let band = rh.div_ceil(24);
+    color_buf.par_chunks_mut(rw * band).zip(zbuf.par_chunks_mut(rw * band)).enumerate().for_each(|(bi, (color_buf, zbuf))| {
+    let (y0, y1) = (bi * band, bi * band + color_buf.len() / rw - 1);
     for sec in &mesh.sections {
         let is_skin = sec.role == "skin" || sec.material_index == 0 || cover_glass;
         let start = sec.index_start as usize;
@@ -1105,6 +1110,7 @@ pub fn render_car_mesh_3d_preview(
             let max_x = p0[0].max(p1[0]).max(p2[0]).ceil().min((rw - 1) as f32) as usize;
             let min_y = p0[1].min(p1[1]).min(p2[1]).floor().max(0.0) as usize;
             let max_y = p0[1].max(p1[1]).max(p2[1]).ceil().min((rh - 1) as f32) as usize;
+            let (min_y, max_y) = (min_y.max(y0), max_y.min(y1));
             if min_x > max_x || min_y > max_y {
                 continue;
             }
@@ -1130,7 +1136,7 @@ pub fn render_car_mesh_3d_preview(
                     let (q0, q1, q2) = (w0 / p0[2], w1 / p1[2], w2 / p2[2]);
                     let z = 1.0 / (q0 + q1 + q2);
                     let (w0, w1, w2) = (q0 * z, q1 * z, q2 * z);
-                    let pidx = py * rw + px;
+                    let pidx = (py - y0) * rw + px;
                     if z >= zbuf[pidx] {
                         continue;
                     }
@@ -1232,6 +1238,7 @@ pub fn render_car_mesh_3d_preview(
             }
         }
     }
+    });
 
     let raw_img = RgbaImage::from_fn(rw as u32, rh as u32, |x, y| {
         Rgba(color_buf[(y as usize) * rw + (x as usize)])
@@ -1240,6 +1247,111 @@ pub fn render_car_mesh_3d_preview(
         imageops::resize(&raw_img, out_dim, out_dim, FilterType::Triangle)
     } else {
         raw_img
+    }
+}
+
+fn v_sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+fn v_dot(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+fn v_cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+fn v_unit(a: [f32; 3]) -> [f32; 3] {
+    let l = v_dot(a, a).sqrt().max(1e-6);
+    [a[0] / l, a[1] / l, a[2] / l]
+}
+
+/// Surface point and normal under the cursor; `fx`/`fy` are -1..1, up positive.
+pub fn pick_car_surface(mesh: &CarMesh3D, yaw: f32, pitch: f32, zoom: f32, fx: f32, fy: f32) -> Option<([f32; 3], [f32; 3])> {
+    let (lo, hi) = (mesh.bounds_min, mesh.bounds_max);
+    let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+    let ext = v_sub(hi, lo);
+    let dist = 0.5 * v_dot(ext, ext).sqrt().max(20.0) * (2.65 / zoom.clamp(0.45, 3.0));
+    let (yaw, pitch) = (yaw.to_radians(), pitch.clamp(-75.0, 75.0).to_radians());
+    let dir = [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), pitch.sin()];
+    let cam = [mid[0] + dist * dir[0], mid[1] + dist * dir[1], mid[2] + dist * dir[2]];
+    let fwd = [-dir[0], -dir[1], -dir[2]];
+    let side = v_unit(v_cross(fwd, [0.0, 0.0, 1.0]));
+    let up = v_cross(side, fwd);
+    let mut ray = fwd;
+    for k in 0..3 {
+        ray[k] += (-side[k] * fx + up[k] * fy) / 1.48;
+    }
+    let mut best: Option<(f32, [f32; 3])> = None;
+    for t in mesh.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize);
+        let (e1, e2) = (v_sub(mesh.positions[b], mesh.positions[a]), v_sub(mesh.positions[c], mesh.positions[a]));
+        let p = v_cross(ray, e2);
+        let det = v_dot(e1, p);
+        if det.abs() < 1e-6 { continue; }
+        let s = v_sub(cam, mesh.positions[a]);
+        let u = v_dot(s, p) / det;
+        let q = v_cross(s, e1);
+        let v = v_dot(ray, q) / det;
+        let d = v_dot(e2, q) / det;
+        if u < 0.0 || v < 0.0 || u + v > 1.0 || d <= 0.0 || best.is_some_and(|(bd, _)| bd <= d) { continue; }
+        let mut n = [0.0; 3];
+        for k in 0..3 {
+            n[k] = mesh.normals[a][k] * (1.0 - u - v) + mesh.normals[b][k] * u + mesh.normals[c][k] * v;
+        }
+        if v_dot(n, ray) > 0.0 { n = [-n[0], -n[1], -n[2]]; }
+        best = Some((d, v_unit(n)));
+    }
+    best.map(|(d, n)| ([cam[0] + d * ray[0], cam[1] + d * ray[1], cam[2] + d * ray[2]], n))
+}
+
+/// Projects `sticker` flat onto the surface around `hit`, like a real decal.
+#[allow(clippy::too_many_arguments)]
+pub fn bake_surface_sticker(mesh: &CarMesh3D, canvas: &mut RgbaImage, sticker: &RgbaImage, hit: ([f32; 3], [f32; 3]), size: f32, rot_deg: f32, mirror: bool) {
+    let (cw, ch) = (canvas.width() as f32, canvas.height() as f32);
+    let half = size * 0.18 * (mesh.bounds_max[0] - mesh.bounds_min[0]);
+    let aspect = (sticker.width().max(1) as f32 / sticker.height().max(1) as f32).sqrt();
+    let mid_y = (mesh.bounds_min[1] + mesh.bounds_max[1]) / 2.0;
+    let (c0, n0) = hit;
+    let mut spots = vec![(c0, n0, rot_deg)];
+    if mirror {
+        spots.push(([c0[0], 2.0 * mid_y - c0[1], c0[2]], [n0[0], -n0[1], n0[2]], -rot_deg));
+    }
+    for (c, n, rot) in spots {
+        let upref = if n[2].abs() > 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+        let right = v_unit(v_cross(n, upref));
+        let down = v_cross(n, right);
+        let down = if v_dot(down, upref) > 0.0 { [-down[0], -down[1], -down[2]] } else { down };
+        let (cos, sin) = (rot.to_radians().cos(), rot.to_radians().sin());
+        for t in mesh.indices.chunks_exact(3) {
+            let i = [t[0] as usize, t[1] as usize, t[2] as usize];
+            if i.iter().any(|&k| v_dot(mesh.normals[k], n) < 0.15) { continue; }
+            // Per vertex: sticker x, sticker y, depth off the clicked plane.
+            let q = i.map(|k| {
+                let d = v_sub(mesh.positions[k], c);
+                let (x, y) = (v_dot(d, right) / half, v_dot(d, down) / half);
+                [(x * cos + y * sin) / aspect * 0.5 + 0.5, (y * cos - x * sin) * aspect * 0.5 + 0.5, v_dot(d, n) / half]
+            });
+            let t = i.map(|k| [mesh.uvs[k][0].rem_euclid(1.0) * cw, mesh.uvs[k][1].rem_euclid(1.0) * ch]);
+            let area = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]);
+            let lo_x = t[0][0].min(t[1][0]).min(t[2][0]);
+            let hi_x = t[0][0].max(t[1][0]).max(t[2][0]);
+            let lo_y = t[0][1].min(t[1][1]).min(t[2][1]);
+            let hi_y = t[0][1].max(t[1][1]).max(t[2][1]);
+            if area.abs() < 0.1 || hi_x - lo_x > cw * 0.45 || hi_y - lo_y > ch * 0.45 { continue; }
+            for py in lo_y as u32..=(hi_y.ceil() as u32).min(canvas.height() - 1) {
+                for px in lo_x as u32..=(hi_x.ceil() as u32).min(canvas.width() - 1) {
+                    let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
+                    let w0 = ((t[1][0] - fx) * (t[2][1] - fy) - (t[1][1] - fy) * (t[2][0] - fx)) / area;
+                    let w1 = ((t[2][0] - fx) * (t[0][1] - fy) - (t[2][1] - fy) * (t[0][0] - fx)) / area;
+                    let w2 = 1.0 - w0 - w1;
+                    if w0 < -0.02 || w1 < -0.02 || w2 < -0.02 { continue; }
+                    let at = |k: usize| w0 * q[0][k] + w1 * q[1][k] + w2 * q[2][k];
+                    let (su, sv) = (at(0), at(1));
+                    if !(0.0..=1.0).contains(&su) || !(0.0..=1.0).contains(&sv) || at(2).abs() > 0.8 { continue; }
+                    let s = sample_rgba_bilinear(sticker, su, sv);
+                    let dst = canvas.get_pixel_mut(px, py);
+                    for k in 0..3 {
+                        dst.0[k] = (s[k] * 255.0 * s[3] + dst.0[k] as f32 * (1.0 - s[3])) as u8;
+                    }
+                    dst.0[3] = (s[3] * 255.0 + dst.0[3] as f32 * (1.0 - s[3])) as u8;
+                }
+            }
+        }
     }
 }
 

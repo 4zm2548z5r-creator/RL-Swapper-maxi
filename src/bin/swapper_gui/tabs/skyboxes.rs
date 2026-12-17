@@ -146,7 +146,7 @@ impl RLSwapperGui {
                 if !self.saved_skies_cache.is_empty() {
                     let mut picked: Option<(String, PathBuf)> = None;
                     egui::ComboBox::from_id_salt("saved_skies_dd")
-                        .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                        .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                         .width(110.0)
                         .show_ui(hui, |dui| {
                             dui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

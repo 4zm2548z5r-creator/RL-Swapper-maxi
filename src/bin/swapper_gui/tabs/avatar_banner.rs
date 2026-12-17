@@ -160,7 +160,7 @@ impl RLSwapperGui {
                 if !self.saved_pfps_cache.is_empty() {
                     let mut picked_pfp: Option<(String, PathBuf)> = None;
                     egui::ComboBox::from_id_salt("saved_pfp_lib_dd")
-                        .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                        .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                         .width(108.0)
                         .show_ui(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -388,7 +388,7 @@ impl RLSwapperGui {
                 if !self.saved_banners_cache.is_empty() {
                     let mut picked_ban_img: Option<(String, PathBuf)> = None;
                     egui::ComboBox::from_id_salt("saved_ban_lib_dd")
-                        .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                        .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                         .width(108.0)
                         .show_ui(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

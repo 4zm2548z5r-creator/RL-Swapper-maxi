@@ -295,7 +295,7 @@ impl RLSwapperGui {
                     if !self.saved_flags_cache.is_empty() {
                         let mut picked = None;
                         egui::ComboBox::from_id_salt("saved_flags_dd")
-                            .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                            .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                             .width(108.0)
                             .show_ui(ui, |ui| {
                                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -346,7 +346,7 @@ impl RLSwapperGui {
                     if !self.saved_loads_cache.is_empty() {
                         let mut picked = None;
                         egui::ComboBox::from_id_salt("saved_loads_dd")
-                            .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                            .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                             .width(108.0)
                             .show_ui(ui, |ui| {
                                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

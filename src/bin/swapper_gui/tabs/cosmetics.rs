@@ -98,12 +98,12 @@ impl RLSwapperGui {
             ui.vertical(|pui| {
                 pui.set_max_width(175.0);
                 pui.spacing_mut().item_spacing.y = 1.0;
-                pui.label(RichText::new("Color").font(FontId::monospace(9.2)).color(TEXT_MUTED));
+                pui.label(RichText::new(crate::lang::tr("Color")).font(FontId::monospace(9.2)).color(TEXT_MUTED));
                 pui.horizontal(|hui| {
                     hui.spacing_mut().item_spacing.x = 5.0;
                     if self.strip_owned_paint {
                         paint_dot(hui, MINT, 4.0);
-                        hui.label(RichText::new("Unpainted").font(FontId::monospace(11.4)).color(MINT).strong());
+                        hui.label(RichText::new(crate::lang::tr("Unpainted")).font(FontId::monospace(11.4)).color(MINT).strong());
                     } else if let Some(ref ps) = paint_opts.primary {
                         let [pr, pg, pb] = ps.rgb8();
                         paint_dot(hui, Color32::from_rgb(pr, pg, pb), 4.0);
@@ -135,7 +135,7 @@ impl RLSwapperGui {
                             .truncate(),
                         );
                     } else {
-                        hui.label(RichText::new("Default").font(FontId::monospace(11.4)).color(TEXT_SECONDARY));
+                        hui.label(RichText::new(crate::lang::tr("Default")).font(FontId::monospace(11.4)).color(TEXT_SECONDARY));
                     }
                 });
             });
@@ -282,7 +282,7 @@ impl RLSwapperGui {
             ui.set_min_width(ui.available_width());
 
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Category").font(FontId::monospace(10.7)).color(TEXT_MUTED));
+                ui.label(RichText::new(crate::lang::tr("Category")).font(FontId::monospace(10.7)).color(TEXT_MUTED));
                 let cur_slot_idx = self.active_slot_idx;
                 let mut next_slot_idx = None;
                 egui::ComboBox::from_id_salt("cosmetic_slot_dd")
@@ -338,7 +338,7 @@ impl RLSwapperGui {
                 }
 
                 ui.add_space(4.0);
-                ui.label(RichText::new("Color").font(FontId::monospace(10.7)).color(TEXT_MUTED));
+                ui.label(RichText::new(crate::lang::tr("Color")).font(FontId::monospace(10.7)).color(TEXT_MUTED));
                 let paint_lbl = if self.strip_owned_paint {
                     "Remove Paint".into()
                 } else if self.use_custom_hex {
@@ -557,7 +557,7 @@ impl RLSwapperGui {
             ui.push_id("cosmetics_dual_pickers", |ui| {
                 ui.columns(2, |cols| {
                     cols[0].horizontal(|hui| {
-                        hui.label(RichText::new("Item You Want").font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
+                        hui.label(RichText::new(crate::lang::tr("Item You Want")).font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
                         hui.with_layout(Layout::right_to_left(Align::Center), |rui| {
                             rui.label(RichText::new(format!("{}", self.cached_want_idxs.len())).font(FontId::monospace(10.0)).color(TEXT_MUTED));
                         });
@@ -613,7 +613,7 @@ impl RLSwapperGui {
                     });
 
                     cols[1].horizontal(|hui| {
-                        hui.label(RichText::new("Item You Own").font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
+                        hui.label(RichText::new(crate::lang::tr("Item You Own")).font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
                         hui.with_layout(Layout::right_to_left(Align::Center), |rui| {
                             rui.label(RichText::new(format!("{}", self.cached_have_idxs.len())).font(FontId::monospace(10.2)).color(TEXT_MUTED));
                         });

@@ -204,6 +204,7 @@ pub(crate) fn well_frame() -> egui::Frame {
 }
 
 pub(crate) fn sidebar_section_label(ui: &mut egui::Ui, text: &str) {
+    let text = crate::lang::tr(text);
     ui.add_space(7.0);
     ui.horizontal(|ui| {
         ui.add_space(4.0);
@@ -222,6 +223,7 @@ pub(crate) fn sidebar_nav_item(
     label: &str,
     badge: Option<(String, Color32)>,
 ) -> bool {
+    let label = crate::lang::tr(label);
     let w = ui.available_width().max(110.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 25.0), Sense::click());
     if resp.hovered() {
@@ -279,6 +281,7 @@ pub(crate) fn sidebar_nav_item(
 }
 
 pub(crate) fn segmented_btn(ui: &mut egui::Ui, active: bool, label: &str) -> bool {
+    let label = crate::lang::tr(label);
     let font = FontId::monospace(11.0);
     let measured_w = ui
         .painter()
@@ -362,6 +365,7 @@ impl<'a> egui::Widget for TactileButton<'a> {
 }
 
 pub(crate) fn pill_button<'a>(text: &str, color: Color32) -> TactileButton<'a> {
+    let text = crate::lang::tr(text);
     TactileButton {
         inner: egui::Button::new(RichText::new(text).font(FontId::monospace(10.8)).color(color))
             .fill(BG_CARD)
@@ -410,6 +414,7 @@ pub(crate) fn meta_col(ui: &mut egui::Ui, label: &str, value: &str, val_col: Col
 }
 
 pub(crate) fn minimal_switch(ui: &mut egui::Ui, checked: &mut bool, label: &str) -> bool {
+    let label = crate::lang::tr(label);
     let mut toggled = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;

@@ -1,5 +1,6 @@
 //! Custom Decal Studio with rotatable 3D car preview & sticker stamping.
 
+use rl_swapper::mesh_3d::{bake_surface_sticker, pick_car_surface};
 use crate::*;
 
 impl RLSwapperGui {
@@ -24,7 +25,7 @@ impl RLSwapperGui {
             || self.decal_mask_img.is_some();
 
         ui.horizontal(|ui| {
-            ui.label(RichText::new("DECALS").font(FontId::monospace(16.0)).color(TEXT_PRIMARY).strong());
+            ui.label(RichText::new(crate::lang::tr("DECALS")).font(FontId::monospace(16.0)).color(TEXT_PRIMARY).strong());
             ui.add_space(16.0);
             meta_col(ui, "CAR", self.decal_car_label, TEXT_PRIMARY);
             ui.add_space(14.0);
@@ -134,7 +135,7 @@ impl RLSwapperGui {
             ui.set_min_width(ui.available_width());
             // Clean 1-Row Essential Toolbar
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Car").font(FontId::monospace(10.7)).color(TEXT_MUTED));
+                ui.label(RichText::new(crate::lang::tr("Car")).font(FontId::monospace(10.7)).color(TEXT_MUTED));
                 let mut next_car = None;
                 egui::ComboBox::from_id_salt("decal_car_dd")
                     .selected_text(RichText::new(self.decal_car_label).color(TEXT_PRIMARY))
@@ -181,11 +182,12 @@ impl RLSwapperGui {
                                 // Keep live dragging fast with huge photos.
                                 let im = if im.width().max(im.height()) > 1024 { im.thumbnail(1024, 1024) } else { im };
                                 self.decal_sticker_img = Some(im.to_rgba8());
-                                self.decal_sticker_pos = [0.0, 0.0];
+                                self.decal_sticker_hit = None;
+                                self.decal_sticker_mirror = false;
                                 self.decal_sticker_scale = 0.6;
                                 self.decal_sticker_rot = 0.0;
                                 self.decal_3d_mode = true;
-                                self.face_sticker_view();
+                                self.decal_preview_dirty = true;
                             }
                             Err(e) => {
                                 self.status_is_error = true;
@@ -202,7 +204,7 @@ impl RLSwapperGui {
                 if !self.saved_decals_cache.is_empty() {
                     let mut picked_saved = None;
                     egui::ComboBox::from_id_salt("saved_dec_lib_dd")
-                        .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                        .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                         .width(108.0)
                         .show_ui(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -269,7 +271,7 @@ impl RLSwapperGui {
                             self.decal_preview_dirty = true;
                         }
                         ui.add_space(6.0);
-                        ui.label(RichText::new("Preview").font(FontId::monospace(10.2)).color(TEXT_MUTED));
+                        ui.label(RichText::new(crate::lang::tr("Preview")).font(FontId::monospace(10.2)).color(TEXT_MUTED));
                         if ui.color_edit_button_srgb(&mut self.decal_primary_rgb).on_hover_text("Primary color").changed() {
                             self.decal_preview_dirty = true;
                         }
@@ -350,23 +352,16 @@ impl RLSwapperGui {
                 well_frame().show(ui, |aui| {
                     aui.set_min_width(aui.available_width());
                     aui.horizontal_wrapped(|ui| {
-                        let mut view = self.decal_sticker_view;
-                        egui::ComboBox::from_id_salt("decal_sticker_view_dd")
-                            .selected_text(RichText::new(view.label()).color(TEXT_SECONDARY))
-                            .width(106.0)
-                            .show_ui(ui, |ui| {
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                for v in StickerProjectionView::ALL {
-                                    ui.selectable_value(&mut view, v, v.label());
-                                }
-                            });
-                        if view != self.decal_sticker_view {
-                            self.decal_sticker_view = view;
-                            self.decal_sticker_pos = [0.0, 0.0];
-                            self.face_sticker_view();
-                        }
-                        let size = ui.add(egui::Slider::new(&mut self.decal_sticker_scale, 0.1..=2.5).text("Size"));
-                        let rot = ui.add(egui::Slider::new(&mut self.decal_sticker_rot, -180.0..=180.0).suffix("°").text("Rotate"));
+                        let step = if crate::lang::german() {
+                            if self.decal_sticker_hit.is_none() { "1. Klick aufs Auto, wo der Sticker hin soll" } else { "2. Ziehen = verschieben, Mausrad = Größe, dann Aufkleben" }
+                        } else if self.decal_sticker_hit.is_none() {
+                            "1. Click the car where the sticker goes"
+                        } else {
+                            "2. Drag to move, wheel to resize, then Stick It"
+                        };
+                        ui.label(RichText::new(step).color(MINT).strong());
+                        let size = ui.add(egui::Slider::new(&mut self.decal_sticker_scale, 0.1..=2.5).text(crate::lang::tr("Size")));
+                        let rot = ui.add(egui::Slider::new(&mut self.decal_sticker_rot, -180.0..=180.0).suffix("°").text(crate::lang::tr("Rotate")));
                         let mirror = minimal_switch(ui, &mut self.decal_sticker_mirror, "Both Sides");
                         if size.changed() || rot.changed() || mirror {
                             self.decal_preview_dirty = true;
@@ -397,6 +392,25 @@ impl RLSwapperGui {
                 let car = self.decal_car_label;
                 self.ensure_car_mesh_loaded(car);
             }
+            if self.decal_3d_mode {
+                let (now, dt) = ui.input(|i| (i.time, i.stable_dt.min(0.05)));
+                if self.decal_sticker_img.is_none() && now - self.decal_touched > 5.0 {
+                    self.decal_yaw = (self.decal_yaw + dt * 12.0).rem_euclid(360.0);
+                }
+                let k = 1.0 - (-dt * 10.0).exp();
+                let diff = [
+                    (self.decal_yaw - self.decal_cam[0] + 180.0).rem_euclid(360.0) - 180.0,
+                    self.decal_pitch - self.decal_cam[1],
+                    (self.decal_zoom - self.decal_cam[2]) * 100.0,
+                ];
+                if diff.iter().any(|d| d.abs() > 0.05) {
+                    self.decal_cam[0] += diff[0] * k;
+                    self.decal_cam[1] += diff[1] * k;
+                    self.decal_cam[2] += diff[2] * k / 100.0;
+                    self.decal_preview_dirty = true;
+                }
+                ctx.request_repaint();
+            }
             if self.decal_preview_dirty || self.decal_preview_tex.is_none() {
                 let live = self.sticker_composite();
                 // Legacy AlphaConsole Diffuse+Skin packs (e.g. Fennec decals with `diffuse_base.png` +
@@ -420,9 +434,9 @@ impl RLSwapperGui {
                             self.decal_accent_rgb,
                             self.decal_finish_override.unwrap_or(DecalPaintFinish::Glossy),
                             self.decal_cover_glass,
-                            self.decal_yaw,
-                            self.decal_pitch,
-                            self.decal_zoom,
+                            self.decal_cam[0],
+                            self.decal_cam[1],
+                            self.decal_cam[2],
                             dim,
                         )
                     } else {
@@ -484,14 +498,15 @@ impl RLSwapperGui {
                                     self.decal_pitch = (self.decal_pitch + d.y * 0.45).clamp(-65.0, 75.0);
                                     self.decal_preview_fast = true;
                                     self.decal_preview_dirty = true;
-                                } else if placing && vp_resp.dragged() {
-                                    ctx.set_cursor_icon(egui::CursorIcon::Move);
-                                    let d = vp_resp.drag_delta() * (2.6 / (prev_dim * self.decal_zoom));
-                                    let p = &mut self.decal_sticker_pos;
-                                    p[0] = (p[0] + d.x).clamp(-1.2, 1.2);
-                                    p[1] = (p[1] + d.y).clamp(-1.2, 1.2);
-                                    self.decal_preview_fast = true;
-                                    self.decal_preview_dirty = true;
+                                } else if placing && (vp_resp.dragged() || vp_resp.clicked()) {
+                                    if let (Some(p), Some(mesh)) = (vp_resp.interact_pointer_pos(), self.decal_meshes.get(self.decal_car_label)) {
+                                        let d = (p - r_vp.center()) / (prev_dim / 2.0);
+                                        let cam = self.decal_cam;
+                                        if let Some(hit) = pick_car_surface(mesh, cam[0], cam[1], cam[2], d.x, -d.y) {
+                                            self.decal_sticker_hit = Some(hit);
+                                            self.decal_preview_dirty = true;
+                                        }
+                                    }
                                 } else if vp_resp.hovered() {
                                     ctx.set_cursor_icon(if placing { egui::CursorIcon::Move } else { egui::CursorIcon::Grab });
                                     let (sc, shift) = wui.input(|i| {
@@ -510,7 +525,10 @@ impl RLSwapperGui {
                                         self.decal_preview_dirty = true;
                                     }
                                 }
-                                if vp_resp.double_clicked() {
+                                if vp_resp.hovered() || vp_resp.dragged() {
+                                    self.decal_touched = wui.input(|i| i.time);
+                                }
+                                if vp_resp.double_clicked() && !placing {
                                     self.decal_yaw = 36.0;
                                     self.decal_pitch = 18.0;
                                     self.decal_zoom = 1.05;
@@ -521,7 +539,7 @@ impl RLSwapperGui {
                     });
                     ui.add_space(6.0);
                     let sub_caption = if self.decal_sticker_img.is_some() {
-                        "Drag to move · Scroll to resize · Shift+Scroll to rotate · Right-drag to look around"
+                        if crate::lang::german() { "Rechte Maustaste = Auto drehen · Shift+Mausrad = Sticker drehen" } else { "Right-drag to turn the car · Shift+Wheel to rotate the sticker" }
                     } else if self.decal_3d_mode && self.decal_meshes.contains_key(self.decal_car_label) {
                         "Drag to rotate · Scroll to zoom · Double-click to reset"
                     } else {
@@ -531,7 +549,7 @@ impl RLSwapperGui {
                 });
 
                 cols[1].horizontal(|hui| {
-                    hui.label(RichText::new("Decal You Own").font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
+                    hui.label(RichText::new(crate::lang::tr("Decal You Own")).font(FontId::monospace(11.4)).color(TEXT_PRIMARY).strong());
                     hui.with_layout(Layout::right_to_left(Align::Center), |rui| {
                         if minimal_switch(rui, &mut self.decal_filter_car_only, "This Car Only") {
                             self.decal_target_idx = 0;
@@ -588,21 +606,6 @@ impl RLSwapperGui {
         });
     }
 
-    /// Turn the camera so it looks straight at the side being decorated.
-    fn face_sticker_view(&mut self) {
-        let (yaw, pitch) = match self.decal_sticker_view {
-            StickerProjectionView::Top => (180.0, 75.0),
-            StickerProjectionView::Left => (270.0, 0.0),
-            StickerProjectionView::Right => (90.0, 0.0),
-            StickerProjectionView::Front => (0.0, 8.0),
-            StickerProjectionView::Back => (180.0, 8.0),
-        };
-        self.decal_yaw = yaw;
-        self.decal_pitch = pitch;
-        self.decal_zoom = 1.3;
-        self.decal_preview_dirty = true;
-    }
-
     /// The current skin with the pending sticker on it, or None if there is none.
     fn sticker_composite(&mut self) -> Option<RgbaImage> {
         self.decal_sticker_img.as_ref()?;
@@ -616,13 +619,11 @@ impl RLSwapperGui {
         let mut uv = base
             .cloned()
             .unwrap_or_else(|| RgbaImage::from_pixel(1024, 1024, image::Rgba([0, 0, 0, 0])));
-        bake_orthographic_sticker_onto_uv(
+        bake_surface_sticker(
             self.decal_meshes.get(car)?,
             &mut uv,
             self.decal_sticker_img.as_ref()?,
-            self.decal_sticker_view,
-            self.decal_sticker_pos[0],
-            self.decal_sticker_pos[1],
+            self.decal_sticker_hit?,
             self.decal_sticker_scale,
             self.decal_sticker_rot,
             self.decal_sticker_mirror,
@@ -631,6 +632,9 @@ impl RLSwapperGui {
     }
 
     fn stamp_sticker(&mut self) {
+        if self.decal_sticker_hit.is_none() {
+            return;
+        }
         let Some(uv) = self.sticker_composite() else {
             self.status_is_error = true;
             self.status_text = "Car model not loaded. Check the game folder.".to_string();

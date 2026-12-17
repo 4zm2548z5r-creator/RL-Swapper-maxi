@@ -108,6 +108,7 @@ pub(crate) use std::time::{Duration, Instant};
 
 mod catalog;
 mod intro;
+mod lang;
 mod modals;
 mod ops;
 mod state;
@@ -213,6 +214,9 @@ pub(crate) struct RLSwapperGui {
     pub(crate) decal_sticker_undo: Vec<(Option<RgbaImage>, Option<RgbaImage>, String)>,
     pub(crate) decal_preview_px: u32,
     pub(crate) decal_preview_fast: bool,
+    pub(crate) decal_sticker_hit: Option<([f32; 3], [f32; 3])>,
+    pub(crate) decal_cam: [f32; 3],
+    pub(crate) decal_touched: f64,
     pub(crate) decal_show_advanced: bool,
 
     // Studio: Avatar PFP
@@ -688,6 +692,9 @@ impl RLSwapperGui {
             decal_sticker_undo: Vec::new(),
             decal_preview_px: 360,
             decal_preview_fast: false,
+            decal_sticker_hit: None,
+            decal_cam: [200.0, 35.0, 0.7],
+            decal_touched: 0.0,
             decal_show_advanced: false,
             pfp_border_idx: 0,
             pfp_search: String::new(),
@@ -2066,6 +2073,9 @@ impl eframe::App for RLSwapperGui {
                 ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), nav_h), Layout::top_down(Align::LEFT), |nui| {
                     nui.spacing_mut().item_spacing.y = 1.0;
 
+                    if nui.add(theme::pill_button(if lang::german() { "Sprache: Deutsch" } else { "Language: English" }, egui::Color32::GRAY)).clicked() {
+                        lang::toggle();
+                    }
                     sidebar_section_label(nui, "SWAP");
                     if sidebar_nav_item(nui, self.active_tab == ActiveTab::Cosmetics, "COSMETICS", None) {
                         self.active_tab = ActiveTab::Cosmetics;
@@ -2187,7 +2197,7 @@ impl eframe::App for RLSwapperGui {
                             .add_enabled(
                                 !self.is_busy,
                                 egui::Button::new(
-                                    RichText::new("DIR")
+                                    RichText::new(crate::lang::tr("DIR"))
                                         .font(FontId::monospace(10.6))
                                         .color(if cooked_ok { TEXT_SECONDARY } else { LEMON }),
                                 )
@@ -2242,7 +2252,7 @@ impl eframe::App for RLSwapperGui {
                         if hui
                             .add_enabled(
                                 self.peek_next_undo_rec().is_some() && !self.is_busy && !self.rl_restarting,
-                                egui::Button::new(RichText::new("UNDO").font(FontId::monospace(10.5)).color(TEXT_SECONDARY))
+                                egui::Button::new(RichText::new(crate::lang::tr("UNDO")).font(FontId::monospace(10.5)).color(TEXT_SECONDARY))
                                     .fill(BG_CARD)
                                     .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                                     .rounding(Rounding::ZERO)
@@ -2494,7 +2504,7 @@ impl eframe::App for RLSwapperGui {
                         .inner_margin(egui::Margin::symmetric(10.0, 6.0))
                         .show(ui, |wui| {
                             wui.horizontal(|hui| {
-                                hui.label(RichText::new("! COOKED FOLDER NOT FOUND").font(FontId::monospace(11.0)).color(CORAL));
+                                hui.label(RichText::new(crate::lang::tr("! COOKED FOLDER NOT FOUND")).font(FontId::monospace(11.0)).color(CORAL));
                                 hui.with_layout(Layout::right_to_left(Align::Center), |rui| {
                                     if rui.add_enabled(!self.is_busy, pill_button("CHOOSE DIR", TEXT_PRIMARY)).clicked() {
                                         if let Some(folder) = rfd::FileDialog::new().pick_folder() {
@@ -2521,7 +2531,7 @@ impl eframe::App for RLSwapperGui {
                         .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                         .show(ui, |wui| {
                             wui.label(
-                                RichText::new("! CLOSE ROCKET LEAGUE BEFORE APPLYING FILE CHANGES")
+                                RichText::new(crate::lang::tr("! CLOSE ROCKET LEAGUE BEFORE APPLYING FILE CHANGES"))
                                     .font(FontId::monospace(10.8))
                                     .color(LEMON),
                             );
@@ -2529,6 +2539,18 @@ impl eframe::App for RLSwapperGui {
                     ui.add_space(6.0);
                 }
                 self.render_group_subtabs(ui, swap_cnt);
+                let help = match self.active_tab {
+                    ActiveTab::Cosmetics => Some(("Links wählst du, was du hast, rechts, was du willst. Dann Anwenden.", "Pick what you own on the left, what you want on the right, then Apply.")),
+                    ActiveTab::Decals => Some(("Auto wählen → Sticker hinzufügen → aufs Auto klicken → Aufkleben → Anwenden.", "Choose a car → Add Sticker → click the car → Stick It → Apply.")),
+                    ActiveTab::Skyboxes => Some(("Hier änderst du Himmel und Hintergrund rund um die Map.", "Change the sky and background around the map.")),
+                    ActiveTab::MatchBall => Some(("Eigenes Bild auf den Ball legen.", "Put your own image on the ball.")),
+                    ActiveTab::Presets => Some(("Deine Loadouts speichern und wieder laden.", "Save and reload your loadouts.")),
+                    _ => None,
+                };
+                if let Some((de, en)) = help {
+                    ui.label(egui::RichText::new(if lang::german() { de } else { en }).size(13.0).color(egui::Color32::from_gray(170)));
+                    ui.add_space(6.0);
+                }
                 match self.active_tab {
                     ActiveTab::Cosmetics => self.render_cosmetics_view(ui),
                     ActiveTab::Workshop => self.render_workshop_maps_studio(ctx, ui),
@@ -2792,6 +2814,7 @@ fn build_app_logo_icon_data() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    lang::load();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("RL Swapper")
         .with_inner_size([1180.0, 740.0])
@@ -3145,6 +3168,9 @@ mod tests {
             decal_sticker_undo: Vec::new(),
             decal_preview_px: 360,
             decal_preview_fast: false,
+            decal_sticker_hit: None,
+            decal_cam: [200.0, 35.0, 0.7],
+            decal_touched: 0.0,
             decal_show_advanced: false,
             pfp_border_idx: 0,
             pfp_search: String::new(),

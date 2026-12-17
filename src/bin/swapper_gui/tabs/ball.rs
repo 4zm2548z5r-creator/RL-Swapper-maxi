@@ -197,7 +197,7 @@ impl RLSwapperGui {
                 if !self.saved_balls_cache.is_empty() {
                     let mut picked_saved_ball = None;
                     egui::ComboBox::from_id_salt("saved_ball_lib_dd")
-                        .selected_text(RichText::new("Saved").color(TEXT_SECONDARY))
+                        .selected_text(RichText::new(crate::lang::tr("Saved")).color(TEXT_SECONDARY))
                         .width(104.0)
                         .show_ui(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
