@@ -108,6 +108,7 @@ pub(crate) use std::time::{Duration, Instant};
 
 mod catalog;
 mod intro;
+mod home;
 mod lang;
 mod modals;
 mod ops;
@@ -214,6 +215,9 @@ pub(crate) struct RLSwapperGui {
     pub(crate) decal_sticker_undo: Vec<(Option<RgbaImage>, Option<RgbaImage>, String)>,
     pub(crate) decal_preview_px: u32,
     pub(crate) decal_preview_fast: bool,
+    pub(crate) show_home: bool,
+    pub(crate) really_quit: bool,
+    pub(crate) decal_last_render: Option<RgbaImage>,
     pub(crate) decal_sticker_hit: Option<([f32; 3], [f32; 3])>,
     pub(crate) decal_cam: [f32; 3],
     pub(crate) decal_touched: f64,
@@ -692,6 +696,9 @@ impl RLSwapperGui {
             decal_sticker_undo: Vec::new(),
             decal_preview_px: 360,
             decal_preview_fast: false,
+            show_home: !cfg!(test),
+            really_quit: false,
+            decal_last_render: None,
             decal_sticker_hit: None,
             decal_cam: [200.0, 35.0, 0.7],
             decal_touched: 0.0,
@@ -985,7 +992,7 @@ unsafe fn find_own_main_hwnd() -> winapi::shared::windef::HWND {
     use winapi::um::winuser::{FindWindowW, GetActiveWindow, GetWindowThreadProcessId};
 
     let my_pid = GetCurrentProcessId();
-    let title: Vec<u16> = std::ffi::OsStr::new("RL Swapper").encode_wide().chain(Some(0)).collect();
+    let title: Vec<u16> = std::ffi::OsStr::new("WLYcustoms").encode_wide().chain(Some(0)).collect();
     let mut hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
     if !hwnd.is_null() {
         let mut wpid: DWORD = 0;
@@ -1189,6 +1196,11 @@ fn destroy_win32_hicons(handles: &mut Vec<isize>) {
 impl eframe::App for RLSwapperGui {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         begin_ui_sound_frame();
+        // Closing only minimizes; "Quit app" or an update really closes.
+        if !cfg!(test) && !self.really_quit && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
         if ctx.style().visuals.window_fill != BG_SURFACE || !ctx.style().visuals.dark_mode {
             configure_minimal_black_style(ctx);
         }
@@ -1545,6 +1557,7 @@ impl eframe::App for RLSwapperGui {
                             Ok(()) => {
                                 self.status_is_error = false;
                                 self.status_text = "Restarting to install update...".into();
+                                self.really_quit = true;
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                             Err(e) => {
@@ -2076,41 +2089,30 @@ impl eframe::App for RLSwapperGui {
                     if nui.add(theme::pill_button(if lang::german() { "Sprache: Deutsch" } else { "Language: English" }, egui::Color32::GRAY)).clicked() {
                         lang::toggle();
                     }
-                    sidebar_section_label(nui, "SWAP");
-                    if sidebar_nav_item(nui, self.active_tab == ActiveTab::Cosmetics, "COSMETICS", None) {
-                        self.active_tab = ActiveTab::Cosmetics;
+                    let before = self.active_tab;
+                    let de = lang::german();
+                    if sidebar_nav_item(nui, self.show_home, "Start", None) {
+                        self.show_home = true;
                     }
-                    let maps_active = matches!(self.active_tab, ActiveTab::Workshop | ActiveTab::Skyboxes);
-                    if sidebar_nav_item(nui, maps_active, "MAPS & SKY", None) {
-                        if !maps_active {
-                            self.active_tab = ActiveTab::Workshop;
+                    for (tab, g, e) in [
+                        (ActiveTab::Cosmetics, "Items tauschen", "Items"),
+                        (ActiveTab::Decals, "Eigene Decals", "Custom Decals"),
+                        (ActiveTab::MatchBall, "Eigener Ball", "Custom Ball"),
+                        (ActiveTab::FlagsAndLoading, "Ladebildschirm", "Loading Screen"),
+                        (ActiveTab::Skyboxes, "Himmel", "Sky"),
+                        (ActiveTab::Workshop, "Maps", "Workshop"),
+                        (ActiveTab::AvatarPfp, "Profil & Banner", "Profile & Banner"),
+                        (ActiveTab::HudStudio, "HUD & Text", "HUD & Text"),
+                        (ActiveTab::Audio, "Sounds", "Sounds"),
+                    ] {
+                        if sidebar_nav_item(nui, !self.show_home && before == tab, if de { g } else { e }, None) {
+                            self.active_tab = tab;
+                            self.show_home = false;
                         }
                     }
-
-                    sidebar_section_label(nui, "STUDIO");
-                    let garage_active = matches!(self.active_tab, ActiveTab::Decals | ActiveTab::MatchBall);
-                    if sidebar_nav_item(nui, garage_active, "GARAGE", None) {
-                        if !garage_active {
-                            self.active_tab = ActiveTab::Decals;
-                        }
-                    }
-                    let prof_active = matches!(
-                        self.active_tab,
-                        ActiveTab::AvatarPfp | ActiveTab::Banner | ActiveTab::FlagsAndLoading
-                    );
-                    if sidebar_nav_item(nui, prof_active, "PROFILE", None) {
-                        if !prof_active {
-                            self.active_tab = ActiveTab::AvatarPfp;
-                        }
-                    }
-                    let hud_text_active = matches!(self.active_tab, ActiveTab::HudStudio | ActiveTab::TextEditor);
-                    if sidebar_nav_item(nui, hud_text_active, "HUD & TEXT", None) {
-                        if !hud_text_active {
-                            self.active_tab = ActiveTab::HudStudio;
-                        }
-                    }
-                    if sidebar_nav_item(nui, self.active_tab == ActiveTab::Audio, "AUDIO", None) {
-                        self.active_tab = ActiveTab::Audio;
+                    if nui.add(theme::pill_button(if de { "App beenden" } else { "Quit app" }, egui::Color32::GRAY)).clicked() {
+                        self.really_quit = true;
+                        nui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
                     sidebar_section_label(nui, "SYSTEM");
@@ -2538,8 +2540,11 @@ impl eframe::App for RLSwapperGui {
                         });
                     ui.add_space(6.0);
                 }
-                self.render_group_subtabs(ui, swap_cnt);
+                if !self.show_home {
+                    self.render_group_subtabs(ui, swap_cnt);
+                }
                 let help = match self.active_tab {
+                    _ if self.show_home => None,
                     ActiveTab::Cosmetics => Some(("Links wählst du, was du hast, rechts, was du willst. Dann Anwenden.", "Pick what you own on the left, what you want on the right, then Apply.")),
                     ActiveTab::Decals => Some(("Auto wählen → Sticker hinzufügen → aufs Auto klicken → Aufkleben → Anwenden.", "Choose a car → Add Sticker → click the car → Stick It → Apply.")),
                     ActiveTab::Skyboxes => Some(("Hier änderst du Himmel und Hintergrund rund um die Map.", "Change the sky and background around the map.")),
@@ -2552,6 +2557,7 @@ impl eframe::App for RLSwapperGui {
                     ui.add_space(6.0);
                 }
                 match self.active_tab {
+                    _ if self.show_home => self.render_home(ui),
                     ActiveTab::Cosmetics => self.render_cosmetics_view(ui),
                     ActiveTab::Workshop => self.render_workshop_maps_studio(ctx, ui),
                     ActiveTab::Skyboxes => self.render_skyboxes_studio(ctx, ui),
@@ -2816,7 +2822,7 @@ fn build_app_logo_icon_data() -> Option<egui::IconData> {
 fn main() -> eframe::Result<()> {
     lang::load();
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("RL Swapper")
+        .with_title("WLYcustoms")
         .with_inner_size([1180.0, 740.0])
         .with_min_inner_size([920.0, 580.0]);
 
@@ -3168,6 +3174,9 @@ mod tests {
             decal_sticker_undo: Vec::new(),
             decal_preview_px: 360,
             decal_preview_fast: false,
+            show_home: !cfg!(test),
+            really_quit: false,
+            decal_last_render: None,
             decal_sticker_hit: None,
             decal_cam: [200.0, 35.0, 0.7],
             decal_touched: 0.0,

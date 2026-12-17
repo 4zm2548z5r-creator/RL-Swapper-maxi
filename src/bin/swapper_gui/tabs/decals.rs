@@ -387,13 +387,28 @@ impl RLSwapperGui {
                 }
             }
 
+            if ui.add(pill_button(if crate::lang::german() { "Showroom-Foto speichern" } else { "Save showroom photo" }, TEXT_SECONDARY)).clicked() {
+                if let (Some(img), Some(path)) = (
+                    self.decal_last_render.as_ref(),
+                    rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("mein-auto.png").save_file(),
+                ) {
+                    self.status_is_error = false;
+                    self.status_text = match img.save(&path) {
+                        Ok(()) => format!("Saved {}", path.display()),
+                        Err(e) => {
+                            self.status_is_error = true;
+                            format!("Could not save photo: {e}")
+                        }
+                    };
+                }
+            }
             ui.add_space(12.0);
             if self.decal_3d_mode {
                 let car = self.decal_car_label;
                 self.ensure_car_mesh_loaded(car);
             }
-            if self.decal_3d_mode {
-                let (now, dt) = ui.input(|i| (i.time, i.stable_dt.min(0.05)));
+            if self.decal_3d_mode && ui.input(|i| i.focused) {
+                let (now, dt) = ui.input(|i| (i.time, i.unstable_dt.min(0.05)));
                 if self.decal_sticker_img.is_none() && now - self.decal_touched > 5.0 {
                     self.decal_yaw = (self.decal_yaw + dt * 12.0).rem_euclid(360.0);
                 }
@@ -409,7 +424,8 @@ impl RLSwapperGui {
                     self.decal_cam[2] += diff[2] * k / 100.0;
                     self.decal_preview_dirty = true;
                 }
-                ctx.request_repaint();
+                // 30 fps is smooth enough and halves the CPU load.
+                ctx.request_repaint_after(std::time::Duration::from_millis(33));
             }
             if self.decal_preview_dirty || self.decal_preview_tex.is_none() {
                 let live = self.sticker_composite();
@@ -461,6 +477,7 @@ impl RLSwapperGui {
                         280,
                     )
                 };
+                self.decal_last_render = Some(rendered.clone());
                 self.decal_preview_tex = Some(ctx.load_texture("decal_2d_vp", rgba_to_egui_image(&rendered), TextureOptions::LINEAR));
                 self.decal_preview_dirty = false;
             }
