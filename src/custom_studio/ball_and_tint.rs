@@ -91,6 +91,18 @@ pub fn inject_alphaconsole_ball_with_options(
         }
     }
 
+    replacements.extend(crate::studio_builders::smooth_ball_replacement(&upk));
+    // Copies of the stock textures, to work out the layout and mask.
+    if let Some(dir) = dirs::desktop_dir().filter(|_| !cfg!(test)).map(|d| d.join("ball-original")) {
+        let _ = std::fs::create_dir_all(&dir);
+        for tag in ["D", "N", "RGB"] {
+            if let Some(idx) = find_ball_tex(&format!("Ball_Default_Textures.Textures.Ball_Default00_{tag}")) {
+                if let Some(img) = decode_texture2d_export(&upk, idx, Some(cooked_dir)) {
+                    let _ = img.save(dir.join(format!("ball-{tag}.png")));
+                }
+            }
+        }
+    }
     let built = rebuild_upk_with_mod_resized_added_and_names_to_vec(
         &orig_raw,
         &upk,

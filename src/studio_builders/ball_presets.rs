@@ -207,6 +207,7 @@ pub(super) fn patch_single_ball_mode_pkg(
     if replacements.is_empty() {
         return Ok(false);
     }
+    replacements.extend(smooth_ball_replacement(&upk));
 
     let built = rebuild_upk_with_mod_resized_added_and_names_to_vec(
         &orig_raw,
@@ -310,3 +311,80 @@ pub fn inject_custom_ball_all_modes(
     Ok((summary, modified))
 }
 
+
+/// Presses the stock ball's raised parts just under its sphere surface. Only vertex
+/// positions change, so the data keeps its size. Returns None if nothing was found.
+pub fn smooth_ball_mesh(serial: &[u8]) -> Option<Vec<u8>> {
+    let int = |b: &[u8], at: usize| i32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+    let mut out = serial.to_vec();
+    let mut changed = false;
+    let mut at = 0;
+    while at + 16 <= serial.len() {
+        // Position buffer header: stride 12, count, element size 12, count.
+        let n = int(serial, at + 4);
+        if int(serial, at) != 12 || int(serial, at + 8) != 12 || int(serial, at + 12) != n || !(100..200_000).contains(&n) {
+            at += 1;
+            continue;
+        }
+        let (start, n) = (at + 16, n as usize);
+        if start + n * 12 > serial.len() {
+            at += 1;
+            continue;
+        }
+        let pts: Vec<[f32; 3]> = (0..n)
+            .map(|i| std::array::from_fn(|k| f32::from_bits(int(serial, start + i * 12 + k * 4) as u32)))
+            .collect();
+        let mid: [f32; 3] = std::array::from_fn(|k| {
+            let lo = pts.iter().map(|p| p[k]).fold(f32::MAX, f32::min);
+            let hi = pts.iter().map(|p| p[k]).fold(f32::MIN, f32::max);
+            (lo + hi) / 2.0
+        });
+        let radius = |p: &[f32; 3]| (0..3).map(|k| (p[k] - mid[k]).powi(2)).sum::<f32>().sqrt();
+        let mut radii: Vec<f32> = pts.iter().map(radius).collect();
+        radii.sort_by(f32::total_cmp);
+        let sphere = radii[n / 2];
+        if sphere.is_finite() && sphere > 10.0 && sphere < 1000.0 {
+            for (i, p) in pts.iter().enumerate() {
+                let r = radius(p);
+                if r > sphere * 1.004 {
+                    for k in 0..3 {
+                        let v = mid[k] + (p[k] - mid[k]) * sphere * 0.995 / r;
+                        out[start + i * 12 + k * 4..start + i * 12 + k * 4 + 4].copy_from_slice(&v.to_le_bytes());
+                    }
+                    changed = true;
+                }
+            }
+        }
+        at = start + n * 12;
+    }
+    changed.then_some(out)
+}
+
+pub(crate) fn smooth_ball_replacement(upk: &UnpackedUpk) -> Option<(usize, Vec<u8>)> {
+    upk.exports.iter().enumerate().find_map(|(i, e)| {
+        if !upk.full_export_path(i + 1).eq_ignore_ascii_case("Ball_Default.Meshes.Ball_DefaultBall00") {
+            return None;
+        }
+        let serial = upk.file_bytes.get(e.serial_offset..e.serial_offset + e.serial_size)?;
+        smooth_ball_mesh(serial).map(|s| (i, s))
+    })
+}
+
+#[cfg(test)]
+mod smooth_tests {
+    #[test]
+    fn bumps_are_flattened_and_size_is_kept() {
+        let n = 200i32;
+        let mut data: Vec<u8> = [7, 12, n, 12, n].iter().flat_map(|v: &i32| v.to_le_bytes()).collect();
+        for i in 0..n {
+            let r = if i == 5 { 130.0f32 } else { 100.0 };
+            let a = i as f32 * std::f32::consts::TAU / n as f32;
+            for v in [r * a.cos(), r * a.sin(), 0.0] {
+                data.extend(v.to_le_bytes());
+            }
+        }
+        let out = super::smooth_ball_mesh(&data).expect("bump found");
+        assert_eq!(out.len(), data.len());
+        assert_ne!(out, data);
+    }
+}
