@@ -22,4 +22,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v5.5.${{ github.run_number }}" target/release/RL_Swapper.exe --title "RL Swapper 5.5.${{ github.run_number }}" --generate-notes --latest
+        run: cp target/release/RL_Swapper.exe WLYcustoms.exe && gh release create "v5.5.${{ github.run_number }}" target/release/RL_Swapper.exe WLYcustoms.exe --title "WLYcustoms 5.5.${{ github.run_number }}" --generate-notes --latest
