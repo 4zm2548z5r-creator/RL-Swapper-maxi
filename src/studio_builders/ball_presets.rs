@@ -231,6 +231,25 @@ pub fn inject_custom_ball_all_modes(
     include_mutator_balls: bool,
 ) -> Result<(String, Vec<String>), String> {
     ensure_rl_closed_for_write(cooked_dir)?;
+    // Without these the stock ball's relief and panel mask stay on top of the picture.
+    let mut full = pack.clone();
+    full.normal_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([128, 128, 255, 255])));
+    full.mask_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([0, 0, 0, 255])));
+    let pack = &full;
+    // List what the stock ball is made of, so leftover parts can be identified.
+    if let Some(desk) = dirs::desktop_dir().filter(|_| !cfg!(test)) {
+        let target = cooked_dir.join("GameInfo_Soccar_SF.upk");
+        if let Ok((upk, _)) = pristine_source_path_for_swap(&target).and_then(|p| unpack_upk_from_disk(&p)) {
+            let list: String = upk
+                .exports
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| upk.full_export_path(i + 1).to_ascii_lowercase().contains("ball"))
+                .map(|(i, e)| format!("{} | {} | {} bytes\n", upk.export_class_name(e), upk.full_export_path(i + 1), e.serial_size))
+                .collect();
+            let _ = fs::write(desk.join("ball-info.txt"), list);
+        }
+    }
     let batch_cache = EncodedTextureBatchCache::default();
     let msg1 = inject_alphaconsole_ball_with_options(cooked_dir, pack, true, true, Some(&batch_cache))?;
     let mut modified = vec!["GameInfo_Soccar_SF.upk".to_string()];
