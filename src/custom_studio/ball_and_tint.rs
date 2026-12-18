@@ -91,7 +91,14 @@ pub fn inject_alphaconsole_ball_with_options(
         }
     }
 
-    replacements.extend(crate::studio_builders::smooth_ball_replacement(&upk));
+    let smooth = crate::studio_builders::smooth_ball_replacement(&upk);
+    if let Some(desk) = dirs::desktop_dir().filter(|_| !cfg!(test)) {
+        let _ = std::fs::write(
+            desk.join("ball-mesh.txt"),
+            if smooth.is_some() { "Ball model: smoothed" } else { "Ball model: NOT found or not smoothed" },
+        );
+    }
+    replacements.extend(smooth);
     // Copies of the stock textures, to work out the layout and mask.
     if let Some(dir) = dirs::desktop_dir().filter(|_| !cfg!(test)).map(|d| d.join("ball-original")) {
         let _ = std::fs::create_dir_all(&dir);

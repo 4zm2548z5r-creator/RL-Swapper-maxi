@@ -293,6 +293,11 @@ impl RLSwapperGui {
                         });
                     });
                     ui.add_space(10.0);
+                    if ui.add(pill_button(if crate::lang::german() { "Bild selbst platzieren" } else { "Place picture yourself" }, MINT)).clicked() {
+                        let template = load_pristine_vanilla_ball_1024(Path::new(&self.cooked_dir));
+                        self.ball_editor = Some(crate::ball_editor::BallEditor::new(template));
+                    }
+                    ui.add_space(10.0);
                     ui.add(egui::Label::new(RichText::new(&self.ball_custom_path).font(FontId::monospace(12.7)).color(TEXT_PRIMARY).strong()).truncate());
                 });
 
@@ -349,6 +354,7 @@ impl RLSwapperGui {
                 self.ball_orb_dirty = true;
             }
         });
+        self.render_ball_editor(ctx);
     }
 
 }

@@ -108,6 +108,7 @@ pub(crate) use std::time::{Duration, Instant};
 
 mod catalog;
 mod intro;
+mod ball_editor;
 mod home;
 mod lang;
 mod modals;
@@ -259,6 +260,7 @@ pub(crate) struct RLSwapperGui {
     pub(crate) ac_ball_idx: usize,
     pub(crate) saved_balls_cache: Vec<(String, PathBuf)>,
     pub(crate) saved_balls_at: Option<Instant>,
+    pub(crate) ball_editor: Option<ball_editor::BallEditor>,
     pub(crate) ball_custom_img: Option<RgbaImage>,
     pub(crate) ball_normal_img: Option<RgbaImage>,
     pub(crate) ball_mask_img: Option<RgbaImage>,
@@ -734,6 +736,7 @@ impl RLSwapperGui {
             ac_ball_idx: 0,
             saved_balls_cache: Vec::new(),
             saved_balls_at: None,
+            ball_editor: None,
             ball_custom_img: None,
             ball_normal_img: None,
             ball_mask_img: None,
@@ -3212,6 +3215,7 @@ mod tests {
             ac_ball_idx: 0,
             saved_balls_cache: Vec::new(),
             saved_balls_at: None,
+            ball_editor: None,
             ball_custom_img: None,
             ball_normal_img: None,
             ball_mask_img: None,

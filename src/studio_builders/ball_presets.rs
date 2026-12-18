@@ -235,7 +235,7 @@ pub fn inject_custom_ball_all_modes(
     // Without these the stock ball's relief and panel mask stay on top of the picture.
     let mut full = pack.clone();
     full.normal_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([128, 128, 255, 255])));
-    full.mask_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([0, 0, 0, 255])));
+    full.mask_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([226, 240, 241, 255]))); // the stock ball's matte panel
     let pack = &full;
     // List what the stock ball is made of, so leftover parts can be identified.
     if let Some(desk) = dirs::desktop_dir().filter(|_| !cfg!(test)) {
@@ -353,6 +353,33 @@ pub fn smooth_ball_mesh(serial: &[u8]) -> Option<Vec<u8>> {
                     }
                     changed = true;
                 }
+            }
+        }
+        // The lighting buffer follows: make every normal point straight out of the ball.
+        let vb = start + n * 12;
+        if vb + 32 <= serial.len() {
+            let (tex, stride) = (int(serial, vb), int(serial, vb + 4));
+            let ok = (1..=4).contains(&tex)
+                && (stride == 8 + 4 * tex || stride == 8 + 8 * tex)
+                && int(serial, vb + 8) == n as i32
+                && int(serial, vb + 16) == stride
+                && int(serial, vb + 20) == n as i32;
+            let data = vb + 24;
+            if ok && data + n * stride as usize <= serial.len() {
+                for i in 0..n {
+                    let p: [f32; 3] = std::array::from_fn(|k| f32::from_bits(int(&out, start + i * 12 + k * 4) as u32));
+                    let d: [f32; 3] = std::array::from_fn(|k| p[k] - mid[k]);
+                    let l = d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+                    let n_ = d.map(|v| v / l);
+                    let side = if n_[2].abs() > 0.95 { [1.0, 0.0, 0.0] } else { [-n_[1], n_[0], 0.0] };
+                    let sl = side.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+                    let pack = |v: f32| ((v * 127.5 + 127.5).round().clamp(0.0, 255.0)) as u8;
+                    let o = data + i * stride as usize;
+                    // TangentX then TangentZ; the sign byte (w) stays as it was.
+                    out[o..o + 3].copy_from_slice(&side.map(|v| pack(v / sl)));
+                    out[o + 4..o + 7].copy_from_slice(&n_.map(pack));
+                }
+                changed = true;
             }
         }
         at = start + n * 12;
