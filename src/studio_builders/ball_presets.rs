@@ -235,7 +235,7 @@ pub fn inject_custom_ball_all_modes(
     // Without these the stock ball's relief and panel mask stay on top of the picture.
     let mut full = pack.clone();
     full.normal_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([128, 128, 255, 255])));
-    full.mask_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([226, 240, 241, 255]))); // the stock ball's matte panel
+    full.mask_img.get_or_insert_with(|| RgbaImage::from_pixel(256, 256, image::Rgba([114, 148, 184, 255]))); // the stock ball's main surface
     let pack = &full;
     // List what the stock ball is made of, so leftover parts can be identified.
     if let Some(desk) = dirs::desktop_dir().filter(|_| !cfg!(test)) {
